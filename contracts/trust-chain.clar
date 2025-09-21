@@ -116,3 +116,122 @@
     (ok true)
   )
 )
+
+;; Configure reputation decay parameters for temporal score reduction
+(define-public (set-decay-parameters
+    (new-rate uint)
+    (new-period uint)
+  )
+  (begin
+    (asserts! (is-eq tx-sender (var-get contract-owner)) (err ERR-NOT-ADMIN))
+    (asserts! (<= new-rate u100) (err ERR-INVALID-PARAMETERS))
+    (asserts! (> new-period u0) (err ERR-INVALID-PARAMETERS))
+    (var-set decay-rate new-rate)
+    (var-set decay-period new-period)
+    (ok true)
+  )
+)
+
+;; Set the initial reputation score for newly created identities
+(define-public (set-starting-reputation (new-value uint))
+  (begin
+    (asserts! (is-eq tx-sender (var-get contract-owner)) (err ERR-NOT-ADMIN))
+    ;; Validate new-value is within acceptable range
+    (asserts! (>= new-value MIN-REPUTATION-SCORE) (err ERR-INVALID-PARAMETERS))
+    (asserts! (<= new-value MAX-REPUTATION-SCORE) (err ERR-INVALID-PARAMETERS))
+    (var-set starting-reputation new-value)
+    (ok true)
+  )
+)
+
+;; REPUTATION ACTION MANAGEMENT
+
+;; Register a new reputation-earning action type with scoring multiplier
+(define-public (add-reputation-action
+    (action-type (string-ascii 50))
+    (multiplier uint)
+    (description (string-ascii 100))
+  )
+  (begin
+    (asserts! (is-eq tx-sender (var-get contract-owner)) (err ERR-NOT-ADMIN))
+    ;; Validate action-type is not empty
+    (asserts! (> (len action-type) u0) (err ERR-INVALID-PARAMETERS))
+    ;; Validate multiplier is reasonable (0-100 range)
+    (asserts! (<= multiplier u100) (err ERR-INVALID-PARAMETERS))
+    ;; Validate description is not empty
+    (asserts! (> (len description) u0) (err ERR-INVALID-PARAMETERS))
+    ;; Check action doesn't already exist
+    (asserts!
+      (is-none (map-get? reputation-actions { action-type: action-type }))
+      (err ERR-ACTION-EXISTS)
+    )
+    (map-set reputation-actions { action-type: action-type } {
+      multiplier: multiplier,
+      description: description,
+      active: true,
+    })
+    (ok true)
+  )
+)
+
+;; Modify existing reputation action parameters and status
+(define-public (update-reputation-action
+    (action-type (string-ascii 50))
+    (multiplier uint)
+    (description (string-ascii 100))
+    (active bool)
+  )
+  (begin
+    (asserts! (is-eq tx-sender (var-get contract-owner)) (err ERR-NOT-ADMIN))
+    ;; Validate action-type is not empty
+    (asserts! (> (len action-type) u0) (err ERR-INVALID-PARAMETERS))
+    ;; Validate multiplier is reasonable (0-100 range)
+    (asserts! (<= multiplier u100) (err ERR-INVALID-PARAMETERS))
+    ;; Validate description is not empty
+    (asserts! (> (len description) u0) (err ERR-INVALID-PARAMETERS))
+    ;; Check action exists
+    (asserts!
+      (is-some (map-get? reputation-actions { action-type: action-type }))
+      (err ERR-ACTION-NOT-FOUND)
+    )
+    (map-set reputation-actions { action-type: action-type } {
+      multiplier: multiplier,
+      description: description,
+      active: active,
+    })
+    (ok true)
+  )
+)
+
+;; Bootstrap the contract with standard Bitcoin ecosystem reputation actions
+(define-public (initialize-reputation-actions)
+  (begin
+    (asserts! (is-eq tx-sender (var-get contract-owner)) (err ERR-NOT-ADMIN))
+    (map-set reputation-actions { action-type: "lightning-routing" } {
+      multiplier: u8,
+      description: "Successful Lightning Network payment routing",
+      active: true,
+    })
+    (map-set reputation-actions { action-type: "btc-lending-repay" } {
+      multiplier: u12,
+      description: "Timely repayment of Bitcoin-collateralized loans",
+      active: true,
+    })
+    (map-set reputation-actions { action-type: "layer2-validation" } {
+      multiplier: u6,
+      description: "Participation in Layer 2 consensus validation",
+      active: true,
+    })
+    (map-set reputation-actions { action-type: "channel-maintenance" } {
+      multiplier: u4,
+      description: "Maintaining healthy Lightning Network channels",
+      active: true,
+    })
+    (map-set reputation-actions { action-type: "protocol-governance" } {
+      multiplier: u7,
+      description: "Active participation in protocol governance",
+      active: true,
+    })
+    (ok true)
+  )
+)
